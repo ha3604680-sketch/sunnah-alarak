@@ -17,6 +17,8 @@ jobs:
           flutter-version: '3.29.3'
           channel: 'stable'
       - run: rm -rf android ios && flutter create . --org com.sunnah.alarak
+      - run: sed -i 's/ndkVersion = flutter.ndkVersion/ndkVersion = "27.0.12077973"/g' android/app/build.gradle.kts
+      - run: sed -i 's/Locale(savedCode)/Locale(savedCode!)/g' lib/core/providers/locale_provider.dart
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
