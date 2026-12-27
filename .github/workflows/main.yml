@@ -19,6 +19,7 @@ jobs:
       - run: touch .env.example .env
       - run: rm -rf android ios && flutter create . --org com.sunnah.alarak
       - run: cp google-services.json android/app/google-services.json
+      - run: sed -i 's/com.sunnah.alarak.sunnah_al_arak/com.sunnah.alarak/g' android/app/build.gradle.kts
       - run: sed -i 's/id("com.android.application")/id("com.android.application")\n    id("com.google.gms.google-services")/g' android/app/build.gradle.kts
       - run: sed -i 's/plugins {/plugins {\n    id("com.google.gms.google-services") version "4.4.2" apply false/g' android/settings.gradle.kts
       - run: sed -i 's/ndkVersion = flutter.ndkVersion/ndkVersion = "27.0.12077973"/g' android/app/build.gradle.kts
