@@ -319,9 +319,8 @@ class FirestoreService {
     data['paymentStatus'] = draftOrder.paymentMethod == 'cod' ? 'cod_pending' : 'pending';
     data['createdAt'] = Timestamp.fromDate(now);
     await _db.collection('orders').doc(orderId).set(data);
-    return OrderModel.fromMap(data, orderId);
-  }
-
+  return OrderModel.fromMap(orderId, data);
+    }
   Future<List<OrderModel>> fetchUserOrders(String userId) async {
     if (!FirebaseService.isInitialized) {
       return _previewOrders.where((o) => o.userId == userId).toList();
