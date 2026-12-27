@@ -1,4 +1,4 @@
-name: Build Sunnah Al-Arak APK
+name: Build Sunnah Al-Arak APK & Web
 on:
   workflow_dispatch:
   push:
@@ -35,3 +35,10 @@ jobs:
         with:
           name: sunnah-alarak-app
           path: build/app/outputs/flutter-apk/app-release.apk
+      - run: flutter build web --release
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'
+          channelId: live
+          projectId: sunnah-alarak
