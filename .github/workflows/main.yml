@@ -28,9 +28,8 @@ jobs:
       - run: sed -i 's/Locale(savedCode)/Locale(savedCode!)/g' lib/core/providers/locale_provider.dart
       - run: sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <application|g' android/app/src/main/AndroidManifest.xml
       - run: sed -i 's|</application>|    <meta-data android:name="com.google.android.geo.API_KEY" android:value="AIzaSyDummyKeyForSunnahAlArak"/>\n    </application>|g' android/app/src/main/AndroidManifest.xml
+      - run: for d in android/app/src/main/res/mipmap-*; do cp app_icon.png "$d/ic_launcher.png"; done
       - run: flutter pub get
-      - run: flutter pub add --dev flutter_launcher_icons
-      - run: python3 -c "open('flutter_launcher_icons.yaml','w').write('flutter_launcher_icons:\n  android: true\n  ios: false\n  image_path: app_icon.png\n')" && dart run flutter_launcher_icons
       - run: flutter build apk --release --no-shrink
       - uses: actions/upload-artifact@v4
         with:
