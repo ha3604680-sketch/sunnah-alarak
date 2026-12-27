@@ -310,36 +310,16 @@ class FirestoreService {
       return created;
     }
 
-        final now = DateTime.now();
+           final now = DateTime.now();
     final orderId = 'ORD-${now.millisecondsSinceEpoch.toString().substring(5)}';
-    final qr = ZatcaQrService.generateBase64(
-      sellerName: 'سنة الأراك',
-      vatNumber: '310000000000003',
-      timestamp: now,
-      totalWithVat: draftOrder.total,
-      vatAmount: draftOrder.vatAmount,
-    );
-    final created = OrderModel(
-      id: orderId,
-      userId: draftOrder.userId,
-      customerName: draftOrder.customerName,
-      customerPhone: draftOrder.customerPhone,
-      customerEmail: draftOrder.customerEmail,
-      items: draftOrder.items,
-      subtotal: draftOrder.subtotal,
-      discountAmount: draftOrder.discountAmount,
-      deliveryFee: draftOrder.deliveryFee,
-      vatAmount: draftOrder.vatAmount,
-      total: draftOrder.total,
-      paymentMethod: draftOrder.paymentMethod,
-      paymentStatus: draftOrder.paymentMethod == 'cod' ? 'cod_pending' : 'pending',
-      status: 'received',
-      address: draftOrder.address,
-      zatcaQrBase64: qr,
-      createdAt: now,
-    );
-    await _db.collection('orders').doc(orderId).set(created.toMap());
-    return created;
+    final data = draftOrder.toMap();
+    data['id'] = orderId;
+    data['orderNumber'] = orderId;
+    data['status'] = 'received';
+    data['paymentStatus'] = draftOrder.paymentMethod == 'cod' ? 'cod_pending' : 'pending';
+    data['createdAt'] = Timestamp.fromDate(now);
+    await _db.collection('orders').doc(orderId).set(data);
+    return OrderModel.fromMap(data, orderId);
   }
 
   Future<List<OrderModel>> fetchUserOrders(String userId) async {
