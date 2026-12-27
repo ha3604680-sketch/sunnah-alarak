@@ -30,7 +30,7 @@ jobs:
       - run: sed -i 's|</application>|    <meta-data android:name="com.google.android.geo.API_KEY" android:value="AIzaSyDummyKeyForSunnahAlArak"/>\n    </application>|g' android/app/src/main/AndroidManifest.xml
       - run: flutter pub get
       - run: flutter pub add --dev flutter_launcher_icons
-      - run: printf 'flutter_launcher_icons:\n  android: true\n  ios: false\n  image_path: "app_icon.png"\n' > flutter_launcher_icons.yaml && dart run flutter_launcher_icons
+      - run: python3 -c "open('flutter_launcher_icons.yaml','w').write('flutter_launcher_icons:\n  android: true\n  ios: false\n  image_path: app_icon.png\n')" && dart run flutter_launcher_icons
       - run: flutter build apk --release --no-shrink
       - uses: actions/upload-artifact@v4
         with:
