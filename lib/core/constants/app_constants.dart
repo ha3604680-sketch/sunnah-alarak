@@ -8,8 +8,7 @@ abstract final class AppConstants {
   /// Official Admin Contact Defaults (also editable dynamically from Admin Panel)
   static const String adminWhatsappLocal = '0511595902';
   static const String adminWhatsappIntl = '966511595902';
-  static const String adminEmail = 'h0541164191@gmail.com';
-
+ static const String adminEmail = 'ha3604680@gmail.com';
   /// Defaults (overridden by Firestore /settings/store)
   static const double defaultVatRate = 15.0;
   static const double defaultFreeDeliveryThreshold = 100.0;
