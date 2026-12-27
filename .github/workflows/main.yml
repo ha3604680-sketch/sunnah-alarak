@@ -12,6 +12,7 @@ jobs:
         with:
           flutter-version: '3.29.3'
           channel: 'stable'
+      - run: rm -rf android ios && flutter create . --org com.sunnah.alarak
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
