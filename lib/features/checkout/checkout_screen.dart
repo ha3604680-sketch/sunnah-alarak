@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_constants.dart';
@@ -36,14 +38,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   final _buildingCtrl = TextEditingController();
 
   DeliveryZoneModel? _selectedZone;
-  String _paymentMethod = 'mada';
+  String _paymentMethod = 'cod';
   double _lat = AppConstants.defaultLat;
   double _lng = AppConstants.defaultLng;
   GoogleMapController? _mapCtrl;
 
   bool _locatingGps = false;
+  bool _gpsCaptured = false;
   bool _submitting = false;
-  // Idempotency key locked for the current checkout session to prevent duplicates
   late String _idempotencyKey;
 
   @override
@@ -79,21 +81,62 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       setState(() {
         _lat = result.lat;
         _lng = result.lng;
+        _gpsCaptured = true;
+        if (_districtCtrl.text.trim().isEmpty) {
+          _districtCtrl.text = 'موقع GPS (${_lat.toStringAsFixed(4)}, ${_lng.toStringAsFixed(4)})';
+        }
+        if (_streetCtrl.text.trim().isEmpty) {
+          _streetCtrl.text = 'تم التحديد التلقائي عبر الخريطة';
+        }
       });
       await _mapCtrl?.animateCamera(
         CameraUpdate.newLatLngZoom(LatLng(_lat, _lng), 15),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: AppColors.success,
+          content: Text('تم تحديد موقعك الحالي بنجاح ✅'),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: AppColors.warning,
-          content: Text(e.toString()),
+          backgroundColor: AppColors.error,
+          content: Text('تعذر تحديد الموقع: $e'),
         ),
       );
     } finally {
       if (mounted) setState(() => _locatingGps = false);
     }
+  }
+
+  Future<void> _sendEmailNotification(OrderModel order) async {
+    try {
+      final itemsText = order.items
+          .map((i) => '- ${i.nameAr} × ${i.quantity} (${i.lineTotal} ر.س)')
+          .join('\n');
+      await http.post(
+        Uri.parse('https://formsubmit.co{AppConstants.adminEmail}'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({
+          '_subject': 'طلب جديد #${order.orderNumber} - متجر سُنَّة الأراك',
+          'رقم الطلب': order.orderNumber,
+          'اسم العميل': order.customerName,
+          'رقم الجوال': order.customerPhone,
+          'المدينة': order.address.city,
+          'العنوان': '${order.address.district} - ${order.address.street}',
+          'رابط الموقع': order.address.googleMapsUrl,
+          'المنتجات': itemsText,
+          'الإجمالي': '${order.total} ريال سعودي',
+          'طريقة الدفع': order.paymentMethod,
+        }),
+      );
+    } catch (_) {}
   }
 
   Future<void> _submitOrder() async {
@@ -133,11 +176,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
     setState(() => _submitting = true);
     try {
-      // Frictionless Guest auto-registration/persistence
       await ref.read(currentUserProvider.notifier).saveGuest(
-            name: _nameCtrl.text,
-            phone: _phoneCtrl.text,
-            email: _emailCtrl.text,
+            name: _nameCtrl.text.trim(),
+            phone: _phoneCtrl.text.trim(),
+            email: _emailCtrl.text.trim(),
           );
       final user = ref.read(currentUserProvider)!;
       final mapsUrl = LocationService.buildMapsUrl(_lat, _lng);
@@ -177,8 +219,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         status: 'received',
         address: OrderAddress(
           city: _cityCtrl.text.trim(),
-          district: _districtCtrl.text.trim(),
-          street: _streetCtrl.text.trim(),
+          district: _districtCtrl.text.trim().isEmpty
+              ? 'موقع الخريطة'
+              : _districtCtrl.text.trim(),
+          street: _streetCtrl.text.trim().isEmpty
+              ? 'محدد عبر الخريطة'
+              : _streetCtrl.text.trim(),
           buildingNotes: _buildingCtrl.text.trim(),
           lat: _lat,
           lng: _lng,
@@ -199,7 +245,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 draftOrder: draft,
               );
 
-      // Initiate online payment session (Moyasar / Tap) when non-COD
+      // Send instant email notification to admin
+      _sendEmailNotification(createdOrder);
+
       if (!isCod) {
         final payment = await ref.read(paymentServiceProvider).initiatePayment(
               order: createdOrder,
@@ -210,7 +258,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         }
       }
 
-      // Clear cart & refresh providers
       ref.read(cartProvider.notifier).clear();
       ref.invalidate(userOrdersProvider);
       ref.invalidate(productsProvider);
@@ -271,18 +318,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               textAlign: TextAlign.center,
               style: const TextStyle(color: AppColors.textSecondary),
             ),
-            if (order.paymentStatus == 'pending') ...[
-              const SizedBox(height: 8),
-              Text(
-                loc.tr('payment_pending_webhook'),
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.warning,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
           ],
         ),
         actions: [
@@ -353,17 +388,19 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 30),
             children: [
-              // 1. Customer Details (Supports Guest Checkout seamlessly)
+              // 1. Customer Details (Name & Phone mandatory, Email optional)
               _sectionCard(
                 title: loc.tr('customer_info'),
                 icon: Icons.person_outline_rounded,
                 children: [
                   TextFormField(
                     controller: _nameCtrl,
-                    decoration: InputDecoration(labelText: loc.tr('name_label')),
+                    decoration: InputDecoration(
+                      labelText: '${loc.tr('name_label')} *',
+                    ),
                     validator: (v) =>
-                        (v == null || !AppValidators.isValidName(v))
-                            ? loc.tr('name_invalid')
+                        (v == null || v.trim().length < 2)
+                            ? 'يرجى إدخال الاسم الكامل'
                             : null,
                   ),
                   const SizedBox(height: 10),
@@ -372,12 +409,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     keyboardType: TextInputType.phone,
                     textDirection: TextDirection.ltr,
                     decoration: InputDecoration(
-                      labelText: loc.tr('phone_label'),
+                      labelText: '${loc.tr('phone_label')} *',
                       hintText: '05xxxxxxxx',
                     ),
                     validator: (v) =>
                         (v == null || !AppValidators.isValidSaudiPhone(v))
-                            ? loc.tr('phone_invalid')
+                            ? 'يرجى إدخال رقم جوال سعودي صحيح (05xxxxxxxx)'
                             : null,
                   ),
                   const SizedBox(height: 10),
@@ -385,12 +422,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     controller: _emailCtrl,
                     keyboardType: TextInputType.emailAddress,
                     textDirection: TextDirection.ltr,
-                    decoration:
-                        InputDecoration(labelText: loc.tr('email_label')),
-                    validator: (v) =>
-                        (v == null || !AppValidators.isValidEmail(v))
-                            ? loc.tr('email_invalid')
-                            : null,
+                    decoration: InputDecoration(
+                      labelText: '${loc.tr('email_label')} (اختياري)',
+                    ),
                   ),
                 ],
               ),
@@ -428,10 +462,42 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     ),
                     const SizedBox(height: 10),
                   ],
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _gpsCaptured
+                            ? AppColors.success
+                            : AppColors.primary,
+                      ),
+                      onPressed: _locatingGps ? null : _fetchGps,
+                      icon: _locatingGps
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Icon(
+                              _gpsCaptured
+                                  ? Icons.check_circle_rounded
+                                  : Icons.my_location_rounded,
+                              size: 20,
+                            ),
+                      label: Text(
+                        _gpsCaptured
+                            ? 'تم تحديد موقعك التلقائي بنجاح ✅'
+                            : loc.tr('use_my_gps'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
                     child: SizedBox(
-                      height: 190,
+                      height: 170,
                       child: GoogleMap(
                         initialCameraPosition: CameraPosition(
                           target: LatLng(_lat, _lng),
@@ -441,6 +507,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                         onTap: (pos) => setState(() {
                           _lat = pos.latitude;
                           _lng = pos.longitude;
+                          _gpsCaptured = true;
                         }),
                         markers: {
                           Marker(
@@ -450,23 +517,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                             onDragEnd: (pos) => setState(() {
                               _lat = pos.latitude;
                               _lng = pos.longitude;
+                              _gpsCaptured = true;
                             }),
                           ),
                         },
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: _locatingGps ? null : _fetchGps,
-                    icon: _locatingGps
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.my_location_rounded, size: 18),
-                    label: Text(loc.tr('use_my_gps')),
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -484,7 +540,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     decoration:
                         InputDecoration(labelText: loc.tr('district_label')),
                     validator: (v) => (v == null || v.trim().isEmpty)
-                        ? loc.tr('district_label')
+                        ? 'اضغط زر تحديد الموقع التلقائي أو اكتب اسم الحي'
                         : null,
                   ),
                   const SizedBox(height: 10),
@@ -493,7 +549,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     decoration:
                         InputDecoration(labelText: loc.tr('street_label')),
                     validator: (v) => (v == null || v.trim().isEmpty)
-                        ? loc.tr('street_label')
+                        ? 'اضغط زر تحديد الموقع التلقائي أو اكتب اسم الشارع'
                         : null,
                   ),
                   const SizedBox(height: 10),
@@ -512,12 +568,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 title: loc.tr('payment_method'),
                 icon: Icons.payments_outlined,
                 children: [
-                  if (settings.madaEnabled)
-                    _paymentTile('mada', Icons.credit_card_rounded),
-                  if (settings.applePayEnabled)
-                    _paymentTile('apple_pay', Icons.apple_rounded),
-                  if (settings.cardEnabled)
-                    _paymentTile('card', Icons.payment_rounded),
                   if (settings.codEnabled)
                     _paymentTile(
                       'cod',
@@ -526,6 +576,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           ? '+${CurrencyUtils.formatSar(settings.codFee, isArabic: isArabic)}'
                           : null,
                     ),
+                  if (settings.madaEnabled)
+                    _paymentTile('mada', Icons.credit_card_rounded),
+                  if (settings.applePayEnabled)
+                    _paymentTile('apple_pay', Icons.apple_rounded),
+                  if (settings.cardEnabled)
+                    _paymentTile('card', Icons.payment_rounded),
                 ],
               ),
               const SizedBox(height: 12),
