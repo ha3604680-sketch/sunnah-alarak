@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "934874357608",
+    "project_id": "sunnah-alarak",
+    "storage_bucket": "sunnah-alarak.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:934874357608:android:dc44dfd83b8e3f438f00dd",
+        "android_client_info": {
+          "package_name": "com.sunnah.alarak"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDxH5-DrQ4Y5QV9zF5KXpwQ6_9MP_AlOtI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
