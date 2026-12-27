@@ -16,6 +16,7 @@ class AdminSettingsTab extends ConsumerStatefulWidget {
 class _AdminSettingsTabState extends ConsumerState<AdminSettingsTab> {
   final _vatRateCtrl = TextEditingController();
   final _vatNumberCtrl = TextEditingController();
+  final _defaultDelivCtrl = TextEditingController();
   final _freeDelivCtrl = TextEditingController();
   final _codFeeCtrl = TextEditingController();
   final _codMaxCtrl = TextEditingController();
@@ -40,6 +41,7 @@ class _AdminSettingsTabState extends ConsumerState<AdminSettingsTab> {
         ref.read(storeSettingsProvider).valueOrNull ?? SeedData.defaultSettings;
     _vatRateCtrl.text = s.vatRate.toStringAsFixed(0);
     _vatNumberCtrl.text = s.vatNumber;
+    _defaultDelivCtrl.text = s.defaultDeliveryFee.toStringAsFixed(2);
     _freeDelivCtrl.text = s.freeDeliveryThreshold.toStringAsFixed(2);
     _codFeeCtrl.text = s.codFee.toStringAsFixed(2);
     _codMaxCtrl.text = s.codMaxOrderAmount.toStringAsFixed(2);
@@ -61,6 +63,7 @@ class _AdminSettingsTabState extends ConsumerState<AdminSettingsTab> {
   void dispose() {
     _vatRateCtrl.dispose();
     _vatNumberCtrl.dispose();
+    _defaultDelivCtrl.dispose();
     _freeDelivCtrl.dispose();
     _codFeeCtrl.dispose();
     _codMaxCtrl.dispose();
@@ -80,6 +83,7 @@ class _AdminSettingsTabState extends ConsumerState<AdminSettingsTab> {
       vatRate: double.tryParse(_vatRateCtrl.text) ?? 15.0,
       vatNumber: _vatNumberCtrl.text.trim(),
       pricesIncludeVat: _pricesIncludeVat,
+      defaultDeliveryFee: double.tryParse(_defaultDelivCtrl.text) ?? 15.0,
       freeDeliveryThreshold: double.tryParse(_freeDelivCtrl.text) ?? 100.0,
       codFee: double.tryParse(_codFeeCtrl.text) ?? 10.0,
       codMaxOrderAmount: double.tryParse(_codMaxCtrl.text) ?? 500.0,
@@ -146,8 +150,16 @@ class _AdminSettingsTabState extends ConsumerState<AdminSettingsTab> {
                   onChanged: (v) => setState(() => _pricesIncludeVat = v),
                 ),
                 TextField(
+                  controller: _defaultDelivCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'سعر التوصيل الافتراضي (ر.س)',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
                   controller: _freeDelivCtrl,
-                  keyboardType: TextInputType.number,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(
                     labelText: 'حد التوصيل المجاني (ر.س)',
                   ),
@@ -202,7 +214,7 @@ class _AdminSettingsTabState extends ConsumerState<AdminSettingsTab> {
                     Expanded(
                       child: TextField(
                         controller: _codFeeCtrl,
-                        keyboardType: TextInputType.number,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: InputDecoration(
                           labelText: loc.tr('cod_fee'),
                         ),
@@ -212,7 +224,7 @@ class _AdminSettingsTabState extends ConsumerState<AdminSettingsTab> {
                     Expanded(
                       child: TextField(
                         controller: _codMaxCtrl,
-                        keyboardType: TextInputType.number,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: const InputDecoration(
                           labelText: 'الحد الأقصى COD',
                         ),
@@ -288,7 +300,7 @@ class _AdminSettingsTabState extends ConsumerState<AdminSettingsTab> {
         ),
         const SizedBox(height: 12),
 
-        // Delivery Zones Snapshot + Quick Add
+        // Delivery Zones Snapshot + Editable Fees
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -299,7 +311,7 @@ class _AdminSettingsTabState extends ConsumerState<AdminSettingsTab> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      loc.isArabic ? 'المدن ورسوم التوصيل' : 'Delivery Zones',
+                      loc.isArabic ? 'المدن ورسوم التوصيل (اضغط للتعديل)' : 'Delivery Zones',
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
                         color: AppColors.primary,
@@ -307,7 +319,7 @@ class _AdminSettingsTabState extends ConsumerState<AdminSettingsTab> {
                       ),
                     ),
                     TextButton.icon(
-                      onPressed: () => _addZoneDialog(context),
+                      onPressed: () => _zoneDialog(context),
                       icon: const Icon(Icons.add_rounded),
                       label: Text(loc.tr('add')),
                     ),
@@ -318,7 +330,19 @@ class _AdminSettingsTabState extends ConsumerState<AdminSettingsTab> {
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     title: Text(z.displayLabel(loc.isArabic)),
-                    trailing: Text('${z.fee.toStringAsFixed(2)} SAR'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${z.fee.toStringAsFixed(2)} SAR',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.edit_rounded, size: 20, color: AppColors.primary),
+                          onPressed: () => _zoneDialog(context, existing: z),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -337,38 +361,38 @@ class _AdminSettingsTabState extends ConsumerState<AdminSettingsTab> {
     );
   }
 
-  Future<void> _addZoneDialog(BuildContext context) async {
-    final cityAr = TextEditingController();
-    final cityEn = TextEditingController();
-    final districtAr = TextEditingController();
-    final fee = TextEditingController(text: '15');
+  Future<void> _zoneDialog(BuildContext context, {DeliveryZoneModel? existing}) async {
+    final cityAr = TextEditingController(text: existing?.cityAr ?? '');
+    final cityEn = TextEditingController(text: existing?.cityEn ?? '');
+    final districtAr = TextEditingController(text: existing?.districtAr ?? '');
+    final fee = TextEditingController(text: existing != null ? existing.fee.toString() : '15');
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('إضافة مدينة / حي'),
+        title: Text(existing == null ? 'إضافة مدينة / شركة شحن' : 'تعديل المدينة وسعر التوصيل'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: cityAr,
-              decoration: const InputDecoration(labelText: 'المدينة (عربي)'),
+              decoration: const InputDecoration(labelText: 'المدينة / شركة الشحن (عربي)'),
             ),
             const SizedBox(height: 8),
             TextField(
               controller: cityEn,
-              decoration: const InputDecoration(labelText: 'City (EN)'),
+              decoration: const InputDecoration(labelText: 'City / Carrier (EN)'),
             ),
             const SizedBox(height: 8),
             TextField(
               controller: districtAr,
-              decoration: const InputDecoration(labelText: 'الحي'),
+              decoration: const InputDecoration(labelText: 'الحي / الوصف'),
             ),
             const SizedBox(height: 8),
             TextField(
               controller: fee,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'رسوم التوصيل'),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'رسوم التوصيل (ر.س)'),
             ),
           ],
         ),
@@ -381,12 +405,12 @@ class _AdminSettingsTabState extends ConsumerState<AdminSettingsTab> {
             onPressed: () async {
               await ref.read(firestoreServiceProvider).saveDeliveryZone(
                     DeliveryZoneModel(
-                      id: '',
+                      id: existing?.id ?? '',
                       cityAr: cityAr.text.trim(),
                       cityEn: cityEn.text.trim(),
                       districtAr: districtAr.text.trim(),
                       districtEn: districtAr.text.trim(),
-                      fee: double.tryParse(fee.text) ?? 15,
+                      fee: double.tryParse(fee.text.trim()) ?? 0,
                     ),
                   );
               ref.invalidate(deliveryZonesProvider);
