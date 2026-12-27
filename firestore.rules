@@ -1,0 +1,114 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'h0541164191@gmail.com' &&
+         request.auth.token.email_verified == true) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+
+    // Store settings (public read for tax/delivery/legal/version; admin write)
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Products (public read; strictly admin write — prices cannot be tampered by clients)
+    match /products/{productId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Promotional banners
+    match /banners/{bannerId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Delivery zones (cities & districts)
+    match /delivery_zones/{zoneId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Coupons: single-doc lookup allowed for checkout validation; listing blocked for non-admins.
+    // Final coupon enforcement always runs server-side in Cloud Functions.
+    match /coupons/{couponCode} {
+      allow get: if true;
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    // Users CRM & profiles
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId)
+        && request.resource.data.role == 'customer'
+        && request.resource.data.get('orderCount', 0) == 0
+        && request.resource.data.get('totalSpent', 0) == 0;
+      allow update: if isAdmin() || (
+        isOwner(userId)
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.get('orderCount', 0) == resource.data.get('orderCount', 0)
+        && request.resource.data.get('totalSpent', 0) == resource.data.get('totalSpent', 0)
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Orders: read own orders or admin; CREATE/DELETE strictly via Cloud Functions (Admin SDK).
+    // Admin may update status/notes via dashboard.
+    match /orders/{orderId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create, delete: if false;
+      allow update: if isAdmin()
+        && request.resource.data.total == resource.data.total
+        && request.resource.data.subtotal == resource.data.subtotal
+        && request.resource.data.vatAmount == resource.data.vatAmount
+        && request.resource.data.items == resource.data.items;
+    }
+
+    // Admin notifications & marketing broadcasts
+    match /notifications/{notifId} {
+      allow read: if isAdmin() || (isSignedIn() && (
+        resource.data.targetUserId == request.auth.uid ||
+        resource.data.targetUserId == 'all'
+      ));
+      allow write: if isAdmin();
+    }
+
+    match /broadcasts/{broadcastId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Server-internal atomic counters, idempotency locks, and webhook logs
+    match /counters/{docId} {
+      allow read, write: if false;
+    }
+
+    match /idempotency_keys/{key} {
+      allow read, write: if false;
+    }
+
+    match /notification_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

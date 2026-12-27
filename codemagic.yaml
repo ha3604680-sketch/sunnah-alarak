@@ -1,0 +1,46 @@
+# ============================================================
+# Codemagic Cloud Build Configuration for Sunnah Al-Arak
+# Builds Android APK/AAB and iOS IPA in the cloud — zero heavy local tools needed!
+# ============================================================
+workflows:
+  android-release:
+    name: Sunnah Al-Arak Android Build
+    max_build_duration: 60
+    instance_type: linux_x2
+    environment:
+      flutter: stable
+      java: 17
+    scripts:
+      - name: Get Flutter packages
+        script: flutter pub get
+      - name: Analyze Dart code
+        script: flutter analyze --no-fatal-infos
+      - name: Build Android APK (Debug/Test)
+        script: flutter build apk --release
+      - name: Build Android App Bundle (Google Play)
+        script: flutter build appbundle --release
+    artifacts:
+      - build/**/outputs/**/*.apk
+      - build/**/outputs/**/*.aab
+
+  ios-release:
+    name: Sunnah Al-Arak iOS Build
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Get Flutter packages
+        script: flutter pub get
+      - name: Install CocoaPods
+        script: |
+          if [ -d ios ]; then
+            cd ios && pod install
+          fi
+      - name: Build iOS (No Codesign preview IPA)
+        script: flutter build ios --release --no-codesign
+    artifacts:
+      - build/ios/iphoneos/*.app
+      - build/ios/ipa/*.ipa

@@ -1,0 +1,68 @@
+name: sunnah_al_arak
+description: Production-grade Flutter e-commerce store for Sunnah Al-Arak (سُنَّة الأراك) fresh Saudi miswak with Clean Architecture, Riverpod, Firebase, ZATCA e-invoicing, Admin Panel, and Cloud Build support.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+  flutter: '>=3.27.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # State Management (Riverpod)
+  flutter_riverpod: ^2.6.1
+
+  # Firebase Backend
+  firebase_core: ^3.8.1
+  firebase_auth: ^5.3.4
+  cloud_firestore: ^5.6.0
+  cloud_functions: ^5.2.0
+  firebase_messaging: ^15.1.6
+  firebase_storage: ^12.3.7
+
+  # Local Storage & Networking
+  shared_preferences: ^2.3.4
+  connectivity_plus: ^6.1.1
+  http: ^1.2.2
+
+  # UI, Typography & Media
+  google_fonts: ^6.2.1
+  cached_network_image: ^3.4.1
+  carousel_slider: ^5.0.0
+  smooth_page_indicator: ^1.2.0+3
+  shimmer: ^3.0.0
+
+  # Maps & Location (GPS)
+  google_maps_flutter: ^2.10.0
+  geolocator: ^13.0.2
+  url_launcher: ^6.3.1
+
+  # ZATCA Invoice PDF, QR & Export
+  qr_flutter: ^4.1.0
+  pdf: ^3.11.1
+  printing: ^5.13.4
+  csv: ^6.0.0
+  path_provider: ^2.1.5
+  share_plus: ^10.1.4
+
+  # Utilities
+  intl: ^0.19.0
+  uuid: ^4.5.1
+  package_info_plus: ^8.1.2
+  flutter_local_notifications: ^18.0.1
+  image_picker: ^1.1.2
+  flutter_dotenv: ^5.2.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - .env.example

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>ar</string>
+    <key>CFBundleDisplayName</key>
+    <string>سُنَّة الأراك</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>ar</string>
+        <string>en</string>
+    </array>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>نحتاج إلى موقعك لتحديد عنوان توصيل السواك الطازج بدقة.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>يُستخدم لاختيار صور المنتجات والبانرات من لوحة التحكم.</string>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>remote-notification</string>
+    </array>
+    <key>LSApplicationQueriesSchemes</key>
+    <array>
+        <string>https</string>
+        <string>http</string>
+        <string>mailto</string>
+        <string>whatsapp</string>
+    </array>
+</dict>
+</plist>
