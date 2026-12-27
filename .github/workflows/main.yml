@@ -36,6 +36,7 @@ jobs:
           name: sunnah-alarak-app
           path: build/app/outputs/flutter-apk/app-release.apk
       - run: flutter build web --release
+      - run: python3 -c "import json; json.dump({'hosting':{'public':'build/web','ignore':['firebase.json','**/.*','**/node_modules/**'],'rewrites':[{'source':'**','destination':'/index.html'}]}}, open('firebase.json','w'))"
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: '${{ secrets.GITHUB_TOKEN }}'
