@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../admin_panel/admin_auth_gate.dart';
@@ -67,7 +68,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
 
-          // Language & Admin
+          // Language (and Admin Panel on Web only)
           Card(
             child: Column(
               children: [
@@ -84,26 +85,28 @@ class SettingsScreen extends ConsumerWidget {
                     child: Text(loc.tr('switch_lang')),
                   ),
                 ),
-                const Divider(),
-                ListTile(
-                  leading: const Icon(
-                    Icons.admin_panel_settings_rounded,
-                    color: AppColors.accent,
+                if (kIsWeb) ...[
+                  const Divider(),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.admin_panel_settings_rounded,
+                      color: AppColors.accent,
+                    ),
+                    title: Text(
+                      loc.tr('admin_panel'),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(AppConstants.adminEmail),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const AdminAuthGate(),
+                        ),
+                      );
+                    },
                   ),
-                  title: Text(
-                    loc.tr('admin_panel'),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(AppConstants.adminEmail),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const AdminAuthGate(),
-                      ),
-                    );
-                  },
-                ),
+                ],
               ],
             ),
           ),
