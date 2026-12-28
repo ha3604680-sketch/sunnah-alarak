@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import '../core/utils/zatca_qr.dart';
 import '../core/constants/app_constants.dart';
 import '../models/banner_model.dart';
@@ -12,13 +11,9 @@ import '../models/user_model.dart';
 import 'firebase_service.dart';
 import 'seed_data.dart';
 
-/// Unified data access layer backed by Firestore + Cloud Functions.
-/// Automatically falls back to SeedData in Preview Mode (before Firebase keys
-/// are configured), enabling smooth cloud UI testing with zero crashes.
 class FirestoreService {
   FirebaseFirestore get _db => FirebaseFirestore.instance;
 
-  // In-memory preview store (active only when Firebase is not yet configured)
   static final List<ProductModel> _previewProducts =
       List.of(SeedData.products);
   static final List<BannerModel> _previewBanners = List.of(SeedData.banners);
@@ -31,9 +26,6 @@ class FirestoreService {
   static StoreSettingsModel _previewSettings = SeedData.defaultSettings;
   static int _previewOrderCounter = 1001;
 
-  // ---------------------------------------------------------------------------
-  // Settings
-  // ---------------------------------------------------------------------------
   Future<StoreSettingsModel> fetchSettings() async {
     if (!FirebaseService.isInitialized) return _previewSettings;
     final snap = await _db.collection('settings').doc('store').get();
@@ -52,9 +44,6 @@ class FirestoreService {
         .set(settings.toMap(), SetOptions(merge: true));
   }
 
-  // ---------------------------------------------------------------------------
-  // Products
-  // ---------------------------------------------------------------------------
   Future<List<ProductModel>> fetchProducts({bool includeInactive = false}) async {
     if (!FirebaseService.isInitialized) {
       return includeInactive
@@ -104,9 +93,6 @@ class FirestoreService {
     await _db.collection('products').doc(id).delete();
   }
 
-  // ---------------------------------------------------------------------------
-  // Banners
-  // ---------------------------------------------------------------------------
   Future<List<BannerModel>> fetchBanners({bool includeInactive = false}) async {
     if (!FirebaseService.isInitialized) {
       final list = includeInactive
@@ -153,9 +139,6 @@ class FirestoreService {
     await _db.collection('banners').doc(id).delete();
   }
 
-  // ---------------------------------------------------------------------------
-  // Coupons
-  // ---------------------------------------------------------------------------
   Future<CouponModel?> getCouponByCode(String code) async {
     final normalized = code.trim().toUpperCase();
     if (normalized.isEmpty) return null;
@@ -205,9 +188,6 @@ class FirestoreService {
     await _db.collection('coupons').doc(normalized).delete();
   }
 
-  // ---------------------------------------------------------------------------
-  // Delivery Zones
-  // ---------------------------------------------------------------------------
   Future<List<DeliveryZoneModel>> fetchDeliveryZones() async {
     if (!FirebaseService.isInitialized) return List.of(_previewZones);
     final snap = await _db.collection('delivery_zones').get();
@@ -244,9 +224,6 @@ class FirestoreService {
     await _db.collection('delivery_zones').doc(id).delete();
   }
 
-  // ---------------------------------------------------------------------------
-  // Orders (creation strictly via Cloud Function for server-side verification)
-  // ---------------------------------------------------------------------------
   Future<OrderModel> createOrderSecure({
     required OrderModel draftOrder,
   }) async {
@@ -266,7 +243,6 @@ class FirestoreService {
         vatAmount: draftOrder.vatAmount,
       );
 
-      // Deduct stock in preview mode
       for (final item in draftOrder.items) {
         final idx =
             _previewProducts.indexWhere((p) => p.id == item.productId);
@@ -310,17 +286,19 @@ class FirestoreService {
       return created;
     }
 
-           final now = DateTime.now();
+    final now = DateTime.now();
     final orderId = 'ORD-${now.millisecondsSinceEpoch.toString().substring(5)}';
     final data = draftOrder.toMap();
     data['id'] = orderId;
     data['orderNumber'] = orderId;
     data['status'] = 'received';
-    data['paymentStatus'] = draftOrder.paymentMethod == 'cod' ? 'cod_pending' : 'pending';
+    data['paymentStatus'] =
+        draftOrder.paymentMethod == 'cod' ? 'cod_pending' : 'pending';
     data['createdAt'] = Timestamp.fromDate(now);
     await _db.collection('orders').doc(orderId).set(data);
-  return OrderModel.fromMap(orderId, data);
-    }
+    return OrderModel.fromMap(orderId, data);
+  }
+
   Future<List<OrderModel>> fetchUserOrders(String userId) async {
     if (!FirebaseService.isInitialized) {
       return _previewOrders.where((o) => o.userId == userId).toList();
@@ -351,7 +329,6 @@ class FirestoreService {
       final idx = _previewOrders.indexWhere((o) => o.id == orderId);
       if (idx >= 0) {
         final order = _previewOrders[idx];
-        // Restore stock automatically if order is cancelled
         if (newStatus == 'cancelled' && order.status != 'cancelled') {
           for (final item in order.items) {
             final pIdx =
@@ -373,9 +350,28 @@ class FirestoreService {
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // CRM Customers & Broadcasts
-  // ---------------------------------------------------------------------------
+  Future<void> updateOrderShipping({
+    required String orderId,
+    required String shippingCompany,
+    required String trackingNumber,
+  }) async {
+    if (!FirebaseService.isInitialized) {
+      final idx = _previewOrders.indexWhere((o) => o.id == orderId);
+      if (idx >= 0) {
+        _previewOrders[idx] = _previewOrders[idx].copyWith(
+          shippingCompany: shippingCompany,
+          trackingNumber: trackingNumber,
+        );
+      }
+      return;
+    }
+    await _db.collection('orders').doc(orderId).update({
+      'shippingCompany': shippingCompany,
+      'trackingNumber': trackingNumber,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
   Future<List<UserModel>> fetchAllCustomers() async {
     if (!FirebaseService.isInitialized) return List.of(_previewUsers);
     final snap = await _db.collection('users').get();
@@ -390,7 +386,7 @@ class FirestoreService {
     String? imageUrl,
   }) async {
     if (!FirebaseService.isInitialized) return;
-        await _db.collection('broadcasts').add({
+    await _db.collection('broadcasts').add({
       'title': title,
       'body': body,
       'imageUrl': imageUrl ?? '',
@@ -398,9 +394,6 @@ class FirestoreService {
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Admin 1-Click Seed Firestore Helper
-  // ---------------------------------------------------------------------------
   Future<void> seedInitialData() async {
     if (!FirebaseService.isInitialized) return;
     final batch = _db.batch();
