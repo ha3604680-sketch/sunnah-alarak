@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 import '../../core/constants/app_colors.dart';
@@ -41,7 +41,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   String _paymentMethod = 'cod';
   double _lat = AppConstants.defaultLat;
   double _lng = AppConstants.defaultLng;
-  GoogleMapController? _mapCtrl;
 
   bool _locatingGps = false;
   bool _gpsCaptured = false;
@@ -69,7 +68,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     _districtCtrl.dispose();
     _streetCtrl.dispose();
     _buildingCtrl.dispose();
-    _mapCtrl?.dispose();
     super.dispose();
   }
 
@@ -83,16 +81,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         _lng = result.lng;
         _gpsCaptured = true;
         if (_districtCtrl.text.trim().isEmpty) {
-          _districtCtrl.text = 'موقع GPS (${_lat.toStringAsFixed(4)}, ${_lng.toStringAsFixed(4)})';
+          _districtCtrl.text =
+              'موقع GPS (${_lat.toStringAsFixed(5)}, ${_lng.toStringAsFixed(5)})';
         }
         if (_streetCtrl.text.trim().isEmpty) {
-          _streetCtrl.text = 'تم التحديد التلقائي عبر الخريطة';
+          _streetCtrl.text = 'محدد تلقائياً عبر GPS';
         }
       });
-      await _mapCtrl?.animateCamera(
-        CameraUpdate.newLatLngZoom(LatLng(_lat, _lng), 15),
-      );
-      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           backgroundColor: AppColors.success,
@@ -104,7 +99,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: AppColors.error,
-          content: Text('تعذر تحديد الموقع: $e'),
+          content: Text('تعذر تحديد الموقع تلقائياً، تأكد من تفعيل الـ GPS: $e'),
         ),
       );
     } finally {
@@ -125,12 +120,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         },
         body: jsonEncode({
           '_subject': 'طلب جديد #${order.orderNumber} - متجر سُنَّة الأراك',
+          '_template': 'table',
           'رقم الطلب': order.orderNumber,
           'اسم العميل': order.customerName,
           'رقم الجوال': order.customerPhone,
           'المدينة': order.address.city,
           'العنوان': '${order.address.district} - ${order.address.street}',
-          'رابط الموقع': order.address.googleMapsUrl,
+          'رابط الموقع في خرائط جوجل': order.address.googleMapsUrl,
           'المنتجات': itemsText,
           'الإجمالي': '${order.total} ريال سعودي',
           'طريقة الدفع': order.paymentMethod,
@@ -220,10 +216,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         address: OrderAddress(
           city: _cityCtrl.text.trim(),
           district: _districtCtrl.text.trim().isEmpty
-              ? 'موقع الخريطة'
+              ? 'موقع GPS'
               : _districtCtrl.text.trim(),
           street: _streetCtrl.text.trim().isEmpty
-              ? 'محدد عبر الخريطة'
+              ? 'محدد عبر GPS'
               : _streetCtrl.text.trim(),
           buildingNotes: _buildingCtrl.text.trim(),
           lat: _lat,
@@ -246,7 +242,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               );
 
       // Send instant email notification to admin
-      _sendEmailNotification(createdOrder);
+      await _sendEmailNotification(createdOrder);
 
       if (!isCod) {
         final payment = await ref.read(paymentServiceProvider).initiatePayment(
@@ -388,7 +384,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 30),
             children: [
-              // 1. Customer Details (Name & Phone mandatory, Email optional)
+              // 1. Customer Details
               _sectionCard(
                 title: loc.tr('customer_info'),
                 icon: Icons.person_outline_rounded,
@@ -430,7 +426,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               ),
               const SizedBox(height: 12),
 
-              // 2. Delivery Location + Interactive Google Map + GPS Button
+              // 2. Delivery Location + GPS + Clear Google Maps Link
               _sectionCard(
                 title: loc.tr('delivery_location'),
                 icon: Icons.location_on_outlined,
@@ -494,45 +490,77 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: SizedBox(
-                      height: 170,
-                      child: GoogleMap(
-                        initialCameraPosition: CameraPosition(
-                          target: LatLng(_lat, _lng),
-                          zoom: 13,
-                        ),
-                        onMapCreated: (c) => _mapCtrl = c,
-                        onTap: (pos) => setState(() {
-                          _lat = pos.latitude;
-                          _lng = pos.longitude;
-                          _gpsCaptured = true;
-                        }),
-                        markers: {
-                          Marker(
-                            markerId: const MarkerId('delivery'),
-                            position: LatLng(_lat, _lng),
-                            draggable: true,
-                            onDragEnd: (pos) => setState(() {
-                              _lat = pos.latitude;
-                              _lng = pos.longitude;
-                              _gpsCaptured = true;
-                            }),
-                          ),
-                        },
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: _gpsCaptured
+                            ? AppColors.success
+                            : AppColors.divider,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${loc.tr('map_link')}: $mapsUrl',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AppColors.textMuted,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.map_outlined,
+                              size: 18,
+                              color: _gpsCaptured
+                                  ? AppColors.success
+                                  : AppColors.primary,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                isArabic
+                                    ? 'رابط الموقع في خرائط جوجل:'
+                                    : 'Google Maps Link:',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: () =>
+                                  WhatsappLauncherService.openExternalUrl(
+                                      mapsUrl),
+                              icon: const Icon(Icons.open_in_new, size: 16),
+                              label: Text(isArabic ? 'فتح الخريطة' : 'Open Map'),
+                            ),
+                            IconButton(
+                              tooltip: isArabic ? 'نسخ الرابط' : 'Copy Link',
+                              icon: const Icon(Icons.copy_rounded, size: 18),
+                              onPressed: () {
+                                Clipboard.setData(ClipboardData(text: mapsUrl));
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      isArabic
+                                          ? 'تم نسخ رابط خرائط جوجل'
+                                          : 'Google Maps link copied',
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                        SelectableText(
+                          mapsUrl,
+                          textDirection: TextDirection.ltr,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.primary,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ],
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 10),
                   TextFormField(
@@ -563,7 +591,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               ),
               const SizedBox(height: 12),
 
-              // 3. Payment Method Selection (Mada / Apple Pay / Card / COD)
+              // 3. Payment Method Selection
               _sectionCard(
                 title: loc.tr('payment_method'),
                 icon: Icons.payments_outlined,
@@ -586,7 +614,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               ),
               const SizedBox(height: 12),
 
-              // 4. Financial Summary + ZATCA VAT 15%
+              // 4. Financial Summary
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
