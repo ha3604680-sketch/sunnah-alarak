@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'admin_panel/admin_auth_gate.dart';
 import 'core/localization/app_localizations.dart';
 import 'core/providers/locale_provider.dart';
 import 'core/theme/app_theme.dart';
@@ -8,6 +10,13 @@ import 'features/splash/splash_screen.dart';
 
 class SunnahAlArakApp extends ConsumerWidget {
   const SunnahAlArakApp({super.key});
+
+  bool _isSecretAdminUrl() {
+    if (!kIsWeb) return false;
+    final fragment = Uri.base.fragment.toLowerCase();
+    final path = Uri.base.path.toLowerCase();
+    return fragment.contains('admin-portal') || path.contains('admin-portal');
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,7 +44,7 @@ class SunnahAlArakApp extends ConsumerWidget {
           child: child ?? const SizedBox.shrink(),
         );
       },
-      home: const SplashScreen(),
+      home: _isSecretAdminUrl() ? const AdminAuthGate() : const SplashScreen(),
     );
   }
 }
