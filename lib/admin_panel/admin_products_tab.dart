@@ -1,5 +1,7 @@
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/app_constants.dart';
 import '../core/localization/app_localizations.dart';
@@ -119,6 +121,7 @@ class AdminProductsTab extends ConsumerWidget {
     String category = existing?.category ?? 'single';
     String miswakType = existing?.miswakType ?? 'medium';
     bool isFresh = existing?.isFreshToday ?? true;
+    bool isUploading = false;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -243,11 +246,73 @@ class AdminProductsTab extends ConsumerWidget {
                     if (v != null) setModalState(() => miswakType = v);
                   },
                 ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: isUploading
+                      ? null
+                      : () async {
+                          final picker = ImagePicker();
+                          final picked = await picker.pickImage(
+                            source: ImageSource.gallery,
+                            imageQuality: 85,
+                          );
+                          if (picked == null) return;
+                          setModalState(() => isUploading = true);
+                          try {
+                            final bytes = await picked.readAsBytes();
+                            final fileName =
+                                'products/${DateTime.now().millisecondsSinceEpoch}_${picked.name}';
+                            final refStorage = FirebaseStorage.instance
+                                .ref()
+                                .child(fileName);
+                            await refStorage.putData(
+                              bytes,
+                              SettableMetadata(contentType: 'image/jpeg'),
+                            );
+                            final downloadUrl =
+                                await refStorage.getDownloadURL();
+                            final current = imageCtrl.text.trim();
+                            imageCtrl.text = current.isEmpty
+                                ? downloadUrl
+                                : '$current, $downloadUrl';
+                          } catch (e) {
+                            if (ctx.mounted) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    isArabic
+                                        ? 'فشل رفع الصورة: $e'
+                                        : 'Upload failed: $e',
+                                  ),
+                                ),
+                              );
+                            }
+                          } finally {
+                            setModalState(() => isUploading = false);
+                          }
+                        },
+                  icon: isUploading
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.cloud_upload_outlined),
+                  label: Text(
+                    isUploading
+                        ? (isArabic ? 'جاري رفع الصورة...' : 'Uploading...')
+                        : (isArabic
+                            ? 'رفع صورة من الجهاز / الجوال'
+                            : 'Upload Image from Device'),
+                  ),
+                ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: imageCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Image URLs (comma-separated)',
+                  decoration: InputDecoration(
+                    labelText: isArabic
+                        ? 'روابط الصور (تُعبأ تلقائياً بعد الرفع)'
+                        : 'Image URLs (auto-filled after upload)',
                   ),
                 ),
                 SwitchListTile(
@@ -272,40 +337,42 @@ class AdminProductsTab extends ConsumerWidget {
                       ),
                     const Spacer(),
                     ElevatedButton(
-                      onPressed: () async {
-                        final price = double.tryParse(priceCtrl.text) ?? 0;
-                        final compare = double.tryParse(compareCtrl.text);
-                        final stock = int.tryParse(stockCtrl.text) ?? 0;
-                        final images = imageCtrl.text
-                            .split(',')
-                            .map((e) => e.trim())
-                            .where((e) => e.isNotEmpty)
-                            .toList();
+                      onPressed: isUploading
+                          ? null
+                          : () async {
+                              final price = double.tryParse(priceCtrl.text) ?? 0;
+                              final compare = double.tryParse(compareCtrl.text);
+                              final stock = int.tryParse(stockCtrl.text) ?? 0;
+                              final images = imageCtrl.text
+                                  .split(',')
+                                  .map((e) => e.trim())
+                                  .where((e) => e.isNotEmpty)
+                                  .toList();
 
-                        final model = ProductModel(
-                          id: existing?.id ?? '',
-                          nameAr: nameArCtrl.text.trim(),
-                          nameEn: nameEnCtrl.text.trim(),
-                          descAr: descArCtrl.text.trim(),
-                          descEn: descEnCtrl.text.trim(),
-                          price: price,
-                          compareAtPrice: compare,
-                          stock: stock,
-                          category: category,
-                          miswakType: miswakType,
-                          images: images,
-                          isFreshToday: isFresh,
-                          isActive: existing?.isActive ?? true,
-                          soldCount: existing?.soldCount ?? 0,
-                          createdAt: existing?.createdAt ?? DateTime.now(),
-                        );
-                        await ref
-                            .read(firestoreServiceProvider)
-                            .saveProduct(model);
-                        ref.invalidate(adminProductsProvider);
-                        ref.invalidate(productsProvider);
-                        if (ctx.mounted) Navigator.of(ctx).pop();
-                      },
+                              final model = ProductModel(
+                                id: existing?.id ?? '',
+                                nameAr: nameArCtrl.text.trim(),
+                                nameEn: nameEnCtrl.text.trim(),
+                                descAr: descArCtrl.text.trim(),
+                                descEn: descEnCtrl.text.trim(),
+                                price: price,
+                                compareAtPrice: compare,
+                                stock: stock,
+                                category: category,
+                                miswakType: miswakType,
+                                images: images,
+                                isFreshToday: isFresh,
+                                isActive: existing?.isActive ?? true,
+                                soldCount: existing?.soldCount ?? 0,
+                                createdAt: existing?.createdAt ?? DateTime.now(),
+                              );
+                              await ref
+                                  .read(firestoreServiceProvider)
+                                  .saveProduct(model);
+                              ref.invalidate(adminProductsProvider);
+                              ref.invalidate(productsProvider);
+                              if (ctx.mounted) Navigator.of(ctx).pop();
+                            },
                       child: Text(loc.tr('save')),
                     ),
                   ],
