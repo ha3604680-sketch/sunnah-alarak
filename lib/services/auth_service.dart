@@ -2,22 +2,47 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:uuid/uuid.dart';
 import '../core/constants/app_constants.dart';
 import '../core/utils/validators.dart';
 import '../models/user_model.dart';
 import 'firebase_service.dart';
 import 'notification_service.dart';
 
-/// Handles Saudi phone OTP auth, Guest checkout seamless persistence,
-/// and Admin owner login (`h0541164191@gmail.com`).
+/// Handles Saudi phone auth, persistent Guest profile linked by phone number (`05xxxxxxxx`),
+/// and Admin owner login (`ha3604680@gmail.com`).
 class AuthService {
-  static const _uuid = Uuid();
+  /// Generates a consistent, unique document ID based on the normalized Saudi phone number.
+  static String buildPhoneCustomerId(String phone) {
+    final normalized = AppValidators.normalizeSaudiPhoneLocal(phone);
+    return 'customer_$normalized';
+  }
 
   Future<UserModel?> restoreSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    final rawGuest = prefs.getString(AppConstants.prefGuestProfile);
+    if (rawGuest != null && rawGuest.isNotEmpty) {
+      try {
+        final map = jsonDecode(rawGuest) as Map<String, dynamic>;
+        final savedUser = UserModel.fromMap(map['uid'].toString(), map);
+
+        // Refresh latest data from Firestore using the fixed phone-based UID
+        if (FirebaseService.isInitialized && savedUser.phone.isNotEmpty) {
+          final fixedUid = buildPhoneCustomerId(savedUser.phone);
+          final doc = await FirebaseFirestore.instance
+              .collection('users')
+              .doc(fixedUid)
+              .get();
+          if (doc.exists && doc.data() != null) {
+            return UserModel.fromMap(fixedUid, doc.data()!);
+          }
+        }
+        return savedUser;
+      } catch (_) {}
+    }
+
     if (FirebaseService.isInitialized) {
       final fbUser = FirebaseAuth.instance.currentUser;
-      if (fbUser != null) {
+      if (fbUser != null && !fbUser.isAnonymous) {
         final doc = await FirebaseFirestore.instance
             .collection('users')
             .doc(fbUser.uid)
@@ -32,78 +57,77 @@ class AuthService {
         }
       }
     }
-
-    // Restore guest profile if saved locally
-    final prefs = await SharedPreferences.getInstance();
-    final rawGuest = prefs.getString(AppConstants.prefGuestProfile);
-    if (rawGuest != null && rawGuest.isNotEmpty) {
-      try {
-        final map = jsonDecode(rawGuest) as Map<String, dynamic>;
-        return UserModel.fromMap(map['uid'].toString(), map);
-      } catch (_) {
-        return null;
-      }
-    }
     return null;
   }
 
-  /// Creates or updates a frictionless Guest account automatically.
+  /// Creates or updates a persistent Customer account anchored to their Saudi phone number (`05xxxxxxxx`).
   Future<UserModel> saveGuestProfile({
     required String name,
     required String phone,
     required String email,
   }) async {
     final normalizedPhone = AppValidators.normalizeSaudiPhoneLocal(phone);
+    final fixedUid = buildPhoneCustomerId(normalizedPhone);
     final prefs = await SharedPreferences.getInstance();
-    final existing = await restoreSession();
-    final uid = existing?.uid ?? 'guest_${_uuid.v4().substring(0, 12)}';
 
-    final guest = UserModel(
-      uid: uid,
+    DateTime createdAt = DateTime.now();
+
+    if (FirebaseService.isInitialized) {
+      try {
+        if (FirebaseAuth.instance.currentUser == null) {
+          await FirebaseAuth.instance.signInAnonymously();
+        }
+        final userRef =
+            FirebaseFirestore.instance.collection('users').doc(fixedUid);
+        final existingDoc = await userRef.get();
+        if (existingDoc.exists && existingDoc.data()?['createdAt'] != null) {
+          final rawDate = existingDoc.data()!['createdAt'];
+          if (rawDate is Timestamp) {
+            createdAt = rawDate.toDate();
+          } else if (rawDate is String) {
+            createdAt = DateTime.tryParse(rawDate) ?? createdAt;
+          }
+        }
+
+        final customer = UserModel(
+          uid: fixedUid,
+          name: name.trim(),
+          phone: normalizedPhone,
+          email: email.trim().toLowerCase(),
+          role: 'customer',
+          isGuest: true,
+          createdAt: createdAt,
+        );
+
+        await userRef.set(customer.toMap(), SetOptions(merge: true));
+
+        final saveMap = customer.toMap()
+          ..['uid'] = fixedUid
+          ..['createdAt'] = customer.createdAt.toIso8601String();
+        await prefs.setString(
+          AppConstants.prefGuestProfile,
+          jsonEncode(saveMap),
+        );
+        return customer;
+      } catch (_) {
+        // Fallback to local storage if offline
+      }
+    }
+
+    final localCustomer = UserModel(
+      uid: fixedUid,
       name: name.trim(),
       phone: normalizedPhone,
       email: email.trim().toLowerCase(),
       role: 'customer',
       isGuest: true,
-      createdAt: existing?.createdAt ?? DateTime.now(),
+      createdAt: createdAt,
     );
-
-    final saveMap = guest.toMap()
-      ..['uid'] = uid
-      ..['createdAt'] = guest.createdAt.toIso8601String();
+    final saveMap = localCustomer.toMap()
+      ..['uid'] = fixedUid
+      ..['createdAt'] = localCustomer.createdAt.toIso8601String();
     await prefs.setString(AppConstants.prefGuestProfile, jsonEncode(saveMap));
-
-    if (FirebaseService.isInitialized) {
-      try {
-        if (FirebaseAuth.instance.currentUser == null) {
-          final cred = await FirebaseAuth.instance.signInAnonymously();
-          final anonUid = cred.user!.uid;
-          final synced = UserModel(
-            uid: anonUid,
-            name: guest.name,
-            phone: guest.phone,
-            email: guest.email,
-            isGuest: true,
-            createdAt: guest.createdAt,
-          );
-          await FirebaseFirestore.instance
-              .collection('users')
-              .doc(anonUid)
-              .set(synced.toMap(), SetOptions(merge: true));
-          final syncedJson = synced.toMap()
-            ..['uid'] = anonUid
-            ..['createdAt'] = synced.createdAt.toIso8601String();
-          await prefs.setString(
-            AppConstants.prefGuestProfile,
-            jsonEncode(syncedJson),
-          );
-          return synced;
-        }
-      } catch (_) {
-        // Keep local guest profile if anonymous auth disabled
-      }
-    }
-    return guest;
+    return localCustomer;
   }
 
   /// Starts Firebase Phone Auth for Saudi numbers (`+9665xxxxxxxx`).
@@ -156,10 +180,11 @@ class AuthService {
   }
 
   Future<UserModel> _upsertPhoneUser(User fbUser, String phoneLocal) async {
-    final ref = FirebaseFirestore.instance.collection('users').doc(fbUser.uid);
+    final fixedUid = buildPhoneCustomerId(phoneLocal);
+    final ref = FirebaseFirestore.instance.collection('users').doc(fixedUid);
     final snap = await ref.get();
     if (snap.exists && snap.data() != null) {
-      final user = UserModel.fromMap(fbUser.uid, snap.data()!);
+      final user = UserModel.fromMap(fixedUid, snap.data()!);
       await NotificationService.syncUserToken(
         uid: user.uid,
         isAdmin: user.isAdmin,
@@ -167,7 +192,7 @@ class AuthService {
       return user;
     }
     final user = UserModel(
-      uid: fbUser.uid,
+      uid: fixedUid,
       name: fbUser.displayName ?? 'عميل سُنَّة الأراك',
       phone: AppValidators.normalizeSaudiPhoneLocal(phoneLocal),
       email: fbUser.email ?? '',
@@ -179,7 +204,7 @@ class AuthService {
     return user;
   }
 
-  /// Owner/Admin sign in linked by default to `h0541164191@gmail.com`.
+  /// Owner/Admin sign in linked to `ha3604680@gmail.com`.
   Future<UserModel> signInAdmin({
     required String email,
     required String password,
