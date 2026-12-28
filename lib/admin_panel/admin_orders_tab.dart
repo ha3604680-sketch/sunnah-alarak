@@ -5,6 +5,7 @@ import '../core/localization/app_localizations.dart';
 import '../core/providers/app_providers.dart';
 import '../core/utils/currency_utils.dart';
 import '../features/orders/invoice_screen.dart';
+import '../models/order_model.dart';
 import '../services/whatsapp_launcher_service.dart';
 
 class AdminOrdersTab extends ConsumerStatefulWidget {
@@ -26,6 +27,103 @@ class _AdminOrdersTabState extends ConsumerState<AdminOrdersTab> {
     'delivered',
     'cancelled',
   ];
+
+  static const Map<String, String> _shippingCompaniesAr = {
+    'none': 'بدون شركة شحن',
+    'smsa': 'سمسا (SMSA)',
+    'aramex': 'أرامكس (Aramex)',
+    'redbox': 'ريدبوكس (RedBox)',
+    'naqel': 'ناقل إكسبريس (Naqel)',
+    'jt': 'جي آند تي (J&T)',
+    'private_courier': 'مندوب توصيل خاص',
+  };
+
+  Future<void> _openShippingDialog(OrderModel order, bool isArabic) async {
+    String selectedCompany =
+        (order.shippingCompany != null && order.shippingCompany!.isNotEmpty)
+            ? order.shippingCompany!
+            : 'smsa';
+    final trackingCtrl =
+        TextEditingController(text: order.trackingNumber ?? '');
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(
+            isArabic
+                ? 'شركة الشحن ورقم التتبع (${order.orderNumber})'
+                : 'Shipping & Tracking (${order.orderNumber})',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                value: _shippingCompaniesAr.containsKey(selectedCompany)
+                    ? selectedCompany
+                    : 'smsa',
+                decoration: InputDecoration(
+                  labelText: isArabic ? 'شركة الشحن' : 'Shipping Company',
+                ),
+                items: _shippingCompaniesAr.entries
+                    .map(
+                      (e) => DropdownMenuItem(
+                        value: e.key,
+                        child: Text(e.value),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setDialogState(() => selectedCompany = v);
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: trackingCtrl,
+                textDirection: TextDirection.ltr,
+                decoration: InputDecoration(
+                  labelText:
+                      isArabic ? 'رقم البوليصة / التتبع' : 'Tracking Number',
+                  hintText: 'مثال: 2901847261',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(isArabic ? 'إلغاء' : 'Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                await ref.read(firestoreServiceProvider).updateOrderShipping(
+                      orderId: order.id,
+                      shippingCompany: selectedCompany,
+                      trackingNumber: trackingCtrl.text.trim(),
+                    );
+                ref.invalidate(adminOrdersProvider);
+                if (ctx.mounted) Navigator.of(ctx).pop();
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      backgroundColor: AppColors.success,
+                      content: Text(
+                        isArabic
+                            ? 'تم حفظ بيانات الشحن والتتبع بنجاح ✅'
+                            : 'Shipping details saved ✅',
+                      ),
+                    ),
+                  );
+                }
+              },
+              child: Text(isArabic ? 'حفظ' : 'Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +193,13 @@ class _AdminOrdersTabState extends ConsumerState<AdminOrdersTab> {
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (ctx, i) {
                     final o = filtered[i];
+                    final companyLabel = o.shippingCompany != null &&
+                            o.shippingCompany!.isNotEmpty &&
+                            o.shippingCompany != 'none'
+                        ? (_shippingCompaniesAr[o.shippingCompany!] ??
+                            o.shippingCompany!)
+                        : null;
+
                     return Card(
                       child: Padding(
                         padding: const EdgeInsets.all(12),
@@ -130,6 +235,29 @@ class _AdminOrdersTabState extends ConsumerState<AdminOrdersTab> {
                                 color: AppColors.textSecondary,
                               ),
                             ),
+                            if (companyLabel != null ||
+                                (o.trackingNumber != null &&
+                                    o.trackingNumber!.isNotEmpty)) ...[
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surface,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  '🚚 ${companyLabel ?? ''} ${o.trackingNumber != null && o.trackingNumber!.isNotEmpty ? '• رقم التتبع: ${o.trackingNumber}' : ''}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 8),
                             Wrap(
                               spacing: 8,
@@ -157,6 +285,17 @@ class _AdminOrdersTabState extends ConsumerState<AdminOrdersTab> {
                                     ref.invalidate(adminProductsProvider);
                                   },
                                 ),
+                                OutlinedButton.icon(
+                                  onPressed: () =>
+                                      _openShippingDialog(o, isArabic),
+                                  icon: const Icon(
+                                    Icons.local_shipping_outlined,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    isArabic ? 'الشحن والتتبع' : 'Shipping',
+                                  ),
+                                ),
                                 IconButton(
                                   tooltip: loc.tr('view_invoice'),
                                   icon: const Icon(Icons.picture_as_pdf_rounded),
@@ -172,12 +311,18 @@ class _AdminOrdersTabState extends ConsumerState<AdminOrdersTab> {
                                     Icons.chat_rounded,
                                     color: AppColors.success,
                                   ),
-                                  onPressed: () =>
-                                      WhatsappLauncherService.openChat(
-                                    phone: o.customerPhone,
-                                    message:
-                                        'مرحباً ${o.customerName}، تحديث بخصوص طلبك رقم ${o.orderNumber} من متجر سُنَّة الأراك.',
-                                  ),
+                                  onPressed: () {
+                                    final trackingInfo = (o.trackingNumber !=
+                                                null &&
+                                            o.trackingNumber!.isNotEmpty)
+                                        ? '\nشركة الشحن: ${companyLabel ?? ''}\nرقم التتبع: ${o.trackingNumber}'
+                                        : '';
+                                    WhatsappLauncherService.openChat(
+                                      phone: o.customerPhone,
+                                      message:
+                                          'مرحباً ${o.customerName}، تحديث بخصوص طلبك رقم ${o.orderNumber} من متجر سُنَّة الأراك.$trackingInfo',
+                                    );
+                                  },
                                 ),
                               ],
                             ),
