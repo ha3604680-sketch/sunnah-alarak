@@ -1,51 +1,45 @@
-// IMPORTANT: Replace this placeholder by running `flutterfire configure`
-// (or pasting your Firebase Console values for Android & iOS).
 import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
 
 class DefaultFirebaseOptions {
-  static bool get isConfigured =>
-      android.apiKey != 'REPLACE_WITH_ANDROID_API_KEY' &&
-      android.projectId != 'REPLACE_WITH_PROJECT_ID';
-
   static FirebaseOptions get currentPlatform {
-    if (kIsWeb) return web;
+    if (kIsWeb) {
+      return web;
+    }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
         return android;
       case TargetPlatform.iOS:
         return ios;
       default:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions are not configured for this platform.',
-        );
+        return web;
     }
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'REPLACE_WITH_WEB_API_KEY',
-    appId: '1:000000000000:web:replace_me',
-    messagingSenderId: '000000000000',
-    projectId: 'REPLACE_WITH_PROJECT_ID',
-    authDomain: 'REPLACE_WITH_PROJECT_ID.firebaseapp.com',
-    storageBucket: 'REPLACE_WITH_PROJECT_ID.appspot.com',
+    apiKey: 'AIzaSyCPjijl5bByI4FMQLj775bTc8OxthqCvcI',
+    appId: '1:934874357608:web:7708b2a737230a8b8f00dd',
+    messagingSenderId: '934874357608',
+    projectId: 'sunnah-alarak',
+    authDomain: 'firebaseapp.com',
+    storageBucket: 'sunnah-alarak.firebasestorage.app',
+    measurementId: 'G-CBCYEB0TES',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'REPLACE_WITH_ANDROID_API_KEY',
-    appId: '1:000000000000:android:replace_me',
-    messagingSenderId: '000000000000',
-    projectId: 'REPLACE_WITH_PROJECT_ID',
-    storageBucket: 'REPLACE_WITH_PROJECT_ID.appspot.com',
+    apiKey: 'AIzaSyCPjijl5bByI4FMQLj775bTc8OxthqCvcI',
+    appId: '1:934874357608:android:6781f90f5616d6a08f00dd',
+    messagingSenderId: '934874357608',
+    projectId: 'sunnah-alarak',
+    storageBucket: 'sunnah-alarak.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'REPLACE_WITH_IOS_API_KEY',
-    appId: '1:000000000000:ios:replace_me',
-    messagingSenderId: '000000000000',
-    projectId: 'REPLACE_WITH_PROJECT_ID',
-    storageBucket: 'REPLACE_WITH_PROJECT_ID.appspot.com',
-    iosBundleId: 'com.sunnahalarak.store',
+    apiKey: 'AIzaSyCPjijl5bByI4FMQLj775bTc8OxthqCvcI',
+    appId: '1:934874357608:web:7708b2a737230a8b8f00dd',
+    messagingSenderId: '934874357608',
+    projectId: 'sunnah-alarak',
+    storageBucket: 'sunnah-alarak.firebasestorage.app',
   );
 }
