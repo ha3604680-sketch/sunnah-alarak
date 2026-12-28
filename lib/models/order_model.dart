@@ -40,7 +40,7 @@ class OrderAddress {
       lat: lat,
       lng: lng,
       googleMapsUrl: (map['googleMapsUrl'] ??
-              'https://www.google.com/maps/search/?api=1&query=$lat,$lng')
+              'https://google.com')
           .toString(),
     );
   }
@@ -112,6 +112,8 @@ class OrderModel {
   final String paymentStatus; // pending | paid | failed | cod_pending
   final String? paymentRef;
   final String status; // received | preparing | out_for_delivery | delivered | cancelled
+  final String? shippingCompany; // smsa | aramex | redbox | private_courier | none
+  final String? trackingNumber;
   final OrderAddress address;
   final String zatcaQrBase64;
   final DateTime createdAt;
@@ -138,6 +140,8 @@ class OrderModel {
     required this.paymentStatus,
     this.paymentRef,
     required this.status,
+    this.shippingCompany,
+    this.trackingNumber,
     required this.address,
     required this.zatcaQrBase64,
     required this.createdAt,
@@ -147,6 +151,8 @@ class OrderModel {
     String? status,
     String? paymentStatus,
     String? paymentRef,
+    String? shippingCompany,
+    String? trackingNumber,
   }) {
     return OrderModel(
       id: id,
@@ -170,6 +176,8 @@ class OrderModel {
       paymentStatus: paymentStatus ?? this.paymentStatus,
       paymentRef: paymentRef ?? this.paymentRef,
       status: status ?? this.status,
+      shippingCompany: shippingCompany ?? this.shippingCompany,
+      trackingNumber: trackingNumber ?? this.trackingNumber,
       address: address,
       zatcaQrBase64: zatcaQrBase64,
       createdAt: createdAt,
@@ -197,6 +205,8 @@ class OrderModel {
         'paymentStatus': paymentStatus,
         'paymentRef': paymentRef,
         'status': status,
+        'shippingCompany': shippingCompany,
+        'trackingNumber': trackingNumber,
         'address': address.toMap(),
         'zatcaQrBase64': zatcaQrBase64,
         'createdAt': Timestamp.fromDate(createdAt),
@@ -235,6 +245,8 @@ class OrderModel {
       paymentStatus: (map['paymentStatus'] ?? 'cod_pending').toString(),
       paymentRef: map['paymentRef']?.toString(),
       status: (map['status'] ?? 'received').toString(),
+      shippingCompany: map['shippingCompany']?.toString(),
+      trackingNumber: map['trackingNumber']?.toString(),
       address: OrderAddress.fromMap(
         Map<String, dynamic>.from((map['address'] as Map?) ?? {}),
       ),
