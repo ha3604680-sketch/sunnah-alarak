@@ -1,7 +1,5 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../admin_panel/admin_auth_gate.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../core/providers/app_providers.dart';
@@ -182,30 +180,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           icon: const Icon(Icons.shopping_bag_outlined, size: 18),
                           label: Text(loc.tr('continue_guest')),
                         ),
-                        if (kIsWeb) ...[
-                          const SizedBox(height: 14),
-                          TextButton.icon(
-                            onPressed: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => const AdminAuthGate(),
-                                ),
-                              );
-                            },
-                            icon: const Icon(
-                              Icons.admin_panel_settings_outlined,
-                              size: 18,
-                              color: AppColors.accent,
-                            ),
-                            label: Text(
-                              loc.tr('admin_login'),
-                              style: const TextStyle(
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                   ),
