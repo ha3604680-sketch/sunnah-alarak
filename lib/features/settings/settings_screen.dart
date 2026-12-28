@@ -1,9 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../admin_panel/admin_auth_gate.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/app_constants.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/providers/locale_provider.dart';
@@ -68,46 +65,20 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
 
-          // Language (and Admin Panel on Web only)
+          // Language
           Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(
-                    Icons.language_rounded,
-                    color: AppColors.primary,
-                  ),
-                  title: Text(loc.tr('language')),
-                  subtitle: Text(isArabic ? 'العربية (RTL)' : 'English (LTR)'),
-                  trailing: FilledButton.tonal(
-                    onPressed: () =>
-                        ref.read(localeProvider.notifier).toggleLocale(),
-                    child: Text(loc.tr('switch_lang')),
-                  ),
-                ),
-                if (kIsWeb) ...[
-                  const Divider(),
-                  ListTile(
-                    leading: const Icon(
-                      Icons.admin_panel_settings_rounded,
-                      color: AppColors.accent,
-                    ),
-                    title: Text(
-                      loc.tr('admin_panel'),
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: Text(AppConstants.adminEmail),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const AdminAuthGate(),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ],
+            child: ListTile(
+              leading: const Icon(
+                Icons.language_rounded,
+                color: AppColors.primary,
+              ),
+              title: Text(loc.tr('language')),
+              subtitle: Text(isArabic ? 'العربية (RTL)' : 'English (LTR)'),
+              trailing: FilledButton.tonal(
+                onPressed: () =>
+                    ref.read(localeProvider.notifier).toggleLocale(),
+                child: Text(loc.tr('switch_lang')),
+              ),
             ),
           ),
           const SizedBox(height: 12),
